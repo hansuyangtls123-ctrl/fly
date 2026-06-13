@@ -1,0 +1,121 @@
+e:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local lockedTarget = nil
+local isLocked = false
+local tpDistance = 3 -- 대상 뒤에서 떨어질 거리
+
+----------------------------------------------------------------
+-- 1. GUI 설정 (입력창 포함)
+----------------------------------------------------------------
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "CustomTargetGui"
+screenGui.Parent = player:WaitForChild("PlayerGui")
+screenGui.ResetOnSpawn = false
+
+-- 메인 프레임
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 200, 0, 100)
+mainFrame.Position = UDim2.new(1, -220, 0, 60)
+mainFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+mainFrame.BackgroundTransparency = 0.4
+mainFrame.Parent = screenGui
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.Parent = mainFrame
+
+-- 닉네임 입력창
+local nameInput = Instance.new("TextBox")
+nameInput.Size = UDim2.new(0, 180, 0, 30)
+nameInput.Position = UDim2.new(0, 10, 0, 10)
+nameInput.PlaceholderText = "유저 닉네임 입력..."
+nameInput.Text = ""
+nameInput.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+nameInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+nameInput.Font = Enum.Font.Gotham
+nameInput.TextSize = 14
+nameInput.Parent = mainFrame
+
+-- 실행 버튼
+local aimButton = Instance.new("TextButton")
+aimButton.Size = UDim2.new(0, 180, 0, 40)
+aimButton.Position = UDim2.new(0, 10, 0, 50)
+aimButton.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+aimButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+aimButton.Text = "START TRACKING"
+aimButton.Font = Enum.Font.GothamBold
+aimButton.TextSize = 14
+aimButton.Parent = mainFrame
+
+----------------------------------------------------------------
+-- 2. 타겟팅 및 로직
+----------------------------------------------------------------
+
+local function getPlayerByNickname(name)
+    name = name:lower()
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= player and (p.Name:lower():find(name) or p.DisplayName:lower():find(name)) then
+            return p
+        end
+    end
+    return nil
+end
+
+local function toggleTracking()
+    if isLocked then
+        isLocked = false
+        lockedTarget = nil
+        aimButton.Text = "START TRACKING"
+        aimButton.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+    else
+        local target = getPlayerByNickname(nameInput.Text)
+        if target then
+            lockedTarget = target
+            isLocked = true
+            aimButton.Text = "TRACKING: " .. target.DisplayName
+            aimButton.BackgroundColor3 = Color3.fromRGB(200, 0, 0)
+        else
+            aimButton.Text = "USER NOT FOUND"
+            task.wait(1)
+            aimButton.Text = "START TRACKING"
+        end
+    end
+end
+
+aimButton.MouseButton1Click:Connect(toggleTracking)
+
+----------------------------------------------------------------
+-- 3. 에임락 + 순간이동 (Back-TP) 루프
+----------------------------------------------------------------
+
+RunService.RenderStepped:Connect(function()
+    if isLocked and lockedTarget and lockedTarget.Character then
+        local targetChar = lockedTarget.Character
+        local myChar = player.Character
+        
+        local hrp = targetChar:FindFirstChild("HumanoidRootPart")
+        local head = targetChar:FindFirstChild("Head")
+        local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+
+        if hrp and head and myHrp then
+            -- 1. 에임락: 머리 고정
+            camera.CFrame = CFrame.new(camera.CFrame.Position, head.Position)
+            
+            -- 2. 순간이동: 대상의 뒤쪽으로 위치 고정
+            -- 대상이 보는 방향의 반대(-LookVector)로 tpDistance만큼 이동
+            local backPos = hrp.Position - (hrp.CFrame.LookVector * tpDistance)
+            myHrp.CFrame = CFrame.new(backPos, hrp.Position)
+        end
+    else
+        if isLocked then
+            isLocked = false
+            lockedTarget = nil
+            aimButton.Text = "START TRACKING"
+            aimButton.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+        end
+    end
+end)
